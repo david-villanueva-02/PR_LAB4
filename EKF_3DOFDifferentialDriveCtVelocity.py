@@ -7,7 +7,7 @@ class EKF_3DOFDifferentialDriveCtVelocity(GFLocalization, DR_3DOFDifferentialDri
 
     def __init__(self, kSteps, robot, *args):
 
-        self.x0 = np.zeros((6, 1))  # initial state x0=[x y psi u v r]^T
+        self.x0 = np.zeros((6, 1))  # initial state x0=[x y z psi u v w r]^T
         self.P0 = np.zeros((6, 6))  # initial covariance
 
         # this is required for plotting
@@ -57,18 +57,12 @@ class EKF_3DOFDifferentialDriveCtVelocity(GFLocalization, DR_3DOFDifferentialDri
 
 if __name__ == '__main__':
 
-    # M = [CartesianFeature(np.array([[-40, 5]]).T),
-    #        CartesianFeature(np.array([[-5, 40]]).T),
-    #        CartesianFeature(np.array([[-5, 25]]).T),
-    #        CartesianFeature(np.array([[-3, 50]]).T),
-    #        CartesianFeature(np.array([[-20, 3]]).T),
-    #        CartesianFeature(np.array([[40,-40]]).T)]  # feature map. Position of 2 point features in the world frame.
-    M  = [(np.array([[-40, 5]]).T),
-           (np.array([[-5, 40]]).T),
-           (np.array([[-5, 25]]).T),
-           (np.array([[-3, 50]]).T),
-           (np.array([[-20, 3]]).T),
-           (np.array([[40,-40]]).T)]
+    M = [CartesianFeature(np.array([[-40, 5]]).T),
+           CartesianFeature(np.array([[-5, 40]]).T),
+           CartesianFeature(np.array([[-5, 25]]).T),
+           CartesianFeature(np.array([[-3, 50]]).T),
+           CartesianFeature(np.array([[-20, 3]]).T),
+           CartesianFeature(np.array([[40,-40]]).T)]  # feature map. Position of 2 point features in the world frame.
 
     xs0 = np.zeros((6,1))  # initial simulated robot pose
 

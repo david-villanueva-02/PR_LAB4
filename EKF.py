@@ -1,9 +1,6 @@
 from GaussianFilter import *
 import numpy as np
-from Pose import Pose3D
-from numpy.random import normal
 from AuxiliarFunctions import wrap_angle
-
 class EKF(GaussianFilter):
     """
     Extended Kalman Filter class. Implements the :class:`GaussianFilter` interface for the particular case of the Extended Kalman Filter.
@@ -28,7 +25,7 @@ class EKF(GaussianFilter):
         """
         pass
 
-    def Jfx(self, xk_1)-> np.ndarray:
+    def Jfx(self, xk_1):
         """
         Jacobian of the motion model with respect to the state vector. **Method to be overwritten by the child class**.
 
@@ -37,7 +34,7 @@ class EKF(GaussianFilter):
         """
         pass
 
-    def Jfw(self, xk_1) -> np.ndarray:
+    def Jfw(self, xk_1):
         """
         Jacobian of the motion model with respect to the noise vector. **Method to be overwritten by the child class**.
 
@@ -46,7 +43,7 @@ class EKF(GaussianFilter):
         """
         pass
 
-    def h(self, xk)-> np.ndarray:  # observation model
+    def h(self, xk):  # observation model
         """
         The observation model of the EKF is given by:
 
@@ -79,17 +76,16 @@ class EKF(GaussianFilter):
         self.uk = uk
         self.Qk = Qk  # store the input and noise covariance for logging
 
-        # EKF equations begin here
+        # KF equations begin here
         # TODO: To be implemented by the student
-        # Mean
         self.xk_bar = self.f(self.xk_1, self.uk)
-
-        # Covariance
-        self.Pk_bar = self.Jfx(self.xk_1) @ self.Pk_1 @ self.Jfx(self.xk_1).T + self.Jfw(self.xk_1) @ Qk @ self.Jfw(self.xk_1).T
         
+        #self.Pk_bar = np.matmul(self.Jfx(self.xk_1), np.matmul(self.Pk_1, self.Jfx(self.xk_1).T)) + np.matmul(self.Jfw(self.xk_1), np.matmul(Qk, self.Jfw(self.xk_1).T))
+        self.Pk_bar = self.Jfx(self.xk_1) @ self.Pk_1 @ self.Jfx(self.xk_1).T + self.Jfw(self.xk_1) @ Qk @ self.Jfw(self.xk_1).T
+
         return self.xk_bar, self.Pk_bar
 
-    def Update(self, zk, Rk, xk_bar, Pk_bar, Hk: np.ndarray, Vk: np.ndarray):
+    def Update(self, zk, Rk, xk_bar, Pk_bar, Hk, Vk):
         """
         Update step of the EKF. It calls the observation model and its Jacobians to update the state vector and its covariance matrix.
 
@@ -111,16 +107,13 @@ class EKF(GaussianFilter):
         # KF equations begin here
 
         # TODO: To be implemented by the student
-        K_gain: np.ndarray = self.Pk_bar @ Hk.T @ np.linalg.inv(
-            Hk @ self.Pk_bar @ Hk.T + Vk @ Rk @ Vk.T
-        )
 
-        # MIO
-        # self.xk = self.xk_1 + K_gain @ (wrap_angle(zk - self.h(self.xk_bar)[0]))
+        K_gain = self.Pk_bar @ Hk.T @ np.linalg.pinv(Hk @ self.Pk_bar @ Hk.T + Vk @ Rk @ Vk.T)
+                                                    
+                                                      # [[yaw_pred]]
+        innov  = np.array([[wrap_angle(float(self.zk - self.h(xk_bar)))]])
 
-        # MAX
-        self.xk = self.xk_1 + K_gain @ (wrap_angle(zk - self.h(self.xk_bar)))
-
-        self.Pk = (np.eye(3) - K_gain @ Hk) @ self.Pk_bar# @ (np.eye(3) - K_gain @ Hk).T
-
+        self.xk = xk_bar + K_gain @ innov
+        # self.xk = self.xk_1 + K_gain @ (zk - self.h(self.xk_bar)[0])
+        self.Pk = (np.eye(3) - K_gain @ Hk) @ self.Pk_bar #@ (np.eye(3) - K_gain @ Hk).T 
         return self.xk, self.Pk

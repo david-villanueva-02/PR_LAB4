@@ -1,6 +1,6 @@
 from SimulatedRobot import *
 from IndexStruct import *
-from Pose import Pose3D
+from Pose import *
 import scipy
 from roboticstoolbox.mobile.Animations import *
 import numpy as np
@@ -67,7 +67,6 @@ class DifferentialDriveSimulatedRobot(SimulatedRobot):
         self.pulse_x_wheelTurns = 1024  # number of pulses per wheel turn
 
         # Initialize the sensor simulation
-        # self.encoder_reading_frequency = 1  # frequency of encoder readings
         self.encoder_reading_frequency = 1  # frequency of encoder readings
         self.Re= np.diag(np.array([22 ** 2, 22 ** 2]))  # covariance of simulated wheel encoder noise
 
@@ -78,7 +77,7 @@ class DifferentialDriveSimulatedRobot(SimulatedRobot):
         self.xy_feature_reading_frequency = 50  # frequency of XY feature readings
         self.xy_max_range = 50  # maximum XY range, used to simulate the field of view
 
-        self.yaw_reading_frequency = 10  # frequency of Yaw readings
+        self.yaw_reading_frequency = 10  # frequency of Yasw readings
         self.v_yaw_std = np.deg2rad(5)  # std deviation of simulated heading noise
 
         # -- Undeclared parameters --
@@ -140,7 +139,7 @@ class DifferentialDriveSimulatedRobot(SimulatedRobot):
 
         # -- Motion model -- 
         eta_sk = eta_sk_1.oplus(nu_sk_1*self.dt + wsk*self.dt**2/2) # eta update
-        nu_sk = nu_sk_1 + self.K_gain*(usk - nu_sk_1) + wsk*self.dt # nu update, velocities
+        nu_sk = nu_sk_1 + self.K_gain*(usk - nu_sk_1) + wsk*self.dt # nu update
 
         # -- Reconstruction of the final state -- 
         self.xsk = np.vstack((eta_sk, nu_sk))
@@ -165,18 +164,20 @@ class DifferentialDriveSimulatedRobot(SimulatedRobot):
         """
 
         # TODO: to be completed by the student
-        # # Synchronization of the encoder reading
-        # current_encoder_samples = int(self.dt*self.k // (1/self.encoder_reading_frequency))                      # Samples made so far
-        # past_encoder_samples = int(((self.k - 1) * self.dt if self.k > 0 else 0) // (1/self.encoder_reading_frequency)) # Samples made in the previous iteration
+        # Synchronization of the encoder reading
+        """         print("Kalman Gain: \n", K_gain)
+        print("Yaw update: ", (self.zk - self.h(xk_bar)))
+        current_encoder_samples = int(self.dt*self.k // (1/self.encoder_reading_frequency))                      # Samples made so far
+        past_encoder_samples = int(((self.k - 1) * self.dt if self.k > 0 else 0) // (1/self.encoder_reading_frequency)) # Samples made in the previous iteration
 
-        # if current_encoder_samples <= past_encoder_samples: # Encoder reading according to freq
-        #     # If the encoder is unable to read at sample k, return past values
-        #     return None, None
+        if current_encoder_samples <= past_encoder_samples: # Encoder reading according to freq
+            # If the encoder is unable to read at sample k, return None
+            return None, None"""
         
         # -- Encoder reading --
 
         # - Wheel velocities from forward velocity -
-        # Assuming lateral velocity is zero
+        # Assuming lateral velocity is zero (non-holomic motion)
         velocity = self.xsk[3, 0]
         omega = self.xsk[5, 0]
 
@@ -185,10 +186,10 @@ class DifferentialDriveSimulatedRobot(SimulatedRobot):
         VL = velocity - (self.wheelBase/2) * omega
 
         # - Arc traveled - since the last encoder reading
-        # delta_sL = VL*(1/(self.encoder_reading_frequency))
-        # delta_sR = VR*(1/(self.encoder_reading_frequency))
         delta_sL = VL*self.dt
         delta_sR = VR*self.dt
+        #delta_sL = VL*np.floor(1/(self.encoder_reading_frequency))
+        #delta_sR = VR*np.floor(1/(self.encoder_reading_frequency))
 
         # - Number of wheel turns -
         turns_L = delta_sL/(2*np.pi*self.wheelRadius)
@@ -205,27 +206,42 @@ class DifferentialDriveSimulatedRobot(SimulatedRobot):
         
         self.zsk = zsk_k # Accumulate total pulses
 
-        # --- Covariance matrix from [nL, nL] to [v, 0, w] --
         Qk = np.zeros((3,3))
-        # p = 2*np.pi*self.wheelRadius/self.pulse_x_wheelTurns
-        # var_v = p**2/(4*self.dt**2)*(self.Re[0, 0] + self.Re[1,1])
-        # var_w = p**2/(self.dt**2*self.wheelBase**2)*(self.Re[0, 0] + self.Re[1,1])
-
-        # var_v = self.Re[0, 0]*(pi*self.wheelRadius/(self.pulse_x_wheelTurns*self.dt))**2 + \
-        #         self.Re[1, 1]*(pi*self.wheelRadius/(self.pulse_x_wheelTurns*self.dt))**2
-        # var_w = self.Re[0, 0]*(2*pi*self.wheelRadius/(self.dt*self.pulse_x_wheelTurns*self.wheelBase))**2 + \
-        #         self.Re[1, 1]*(-2*pi*self.wheelRadius/(self.dt*self.pulse_x_wheelTurns*self.wheelBase))**2
-
         var_v = self.Re[0,0]*(np.pi*self.wheelRadius*self.encoder_reading_frequency/self.pulse_x_wheelTurns)**2 \
                 + self.Re[1,1]*(np.pi*self.wheelRadius*self.encoder_reading_frequency/self.pulse_x_wheelTurns)**2
         var_w = self.Re[0,0]*(2*np.pi*self.wheelRadius*self.encoder_reading_frequency/(self.pulse_x_wheelTurns*self.wheelBase))**2 \
                 + self.Re[1,1]*(-2*np.pi*self.wheelRadius*self.encoder_reading_frequency/(self.pulse_x_wheelTurns*self.wheelBase))**2
-
-        # Build covariance matrix
-        Qk[0, 0] = var_v
-        Qk[2, 2] = var_w
+        
+        Qk[0,0] = var_v
+        Qk[2,2] = var_w
 
         return self.zsk, Qk
+
+    # MAX
+    def ReadCompass(self, x = None):
+        """ Simulates the compass reading of the robot.
+
+        :return: yaw and the covariance of its noise *R_yaw*
+        """
+
+        # TODO: to be completed by the student  
+        # Synchronization of the encoder reading
+        if x is None:
+            x = self.xsk
+
+        """current_encoder_samples = int(self.dt*self.k // (1/self.yaw_reading_frequency))                      # Samples made so far
+        past_encoder_samples = int(((self.k - 1) * self.dt if self.k > 0 else 0) // (1/self.yaw_reading_frequency)) # Samples made in the previous iteration
+
+        if current_encoder_samples <= past_encoder_samples: # Encoder reading according to freq
+            # If the encoder is unable to read at sample k, return past values
+            print("No compass reading")
+            return None, None"""        
+        
+        #omega = x[5, 0] # Angular velocity from the previous simulated state
+        yaw_true = float(x[2, 0])
+        yaw_meas = wrap_angle(yaw_true + normal(loc=0, scale=self.v_yaw_std))
+        
+        return np.array([[yaw_meas]]), self.R_yaw
 
     # MIO
     # def ReadCompass(self, x = None):
@@ -251,33 +267,7 @@ class DifferentialDriveSimulatedRobot(SimulatedRobot):
     #     yaw_noise = normal(loc=0, scale=self.v_yaw_std)
 
     #     return yaw, self.R_yaw, yaw_noise
-    
-    #MAX
-    def ReadCompass(self, x = None):
-        """ Simulates the compass reading of the robot.
 
-        :return: yaw and the covariance of its noise *R_yaw*
-        """
-
-        # TODO: to be completed by the student  
-        # Synchronization of the encoder reading
-        if x is None:
-            x = self.xsk
-
-        """current_encoder_samples = int(self.dt*self.k // (1/self.yaw_reading_frequency))                      # Samples made so far
-        past_encoder_samples = int(((self.k - 1) * self.dt if self.k > 0 else 0) // (1/self.yaw_reading_frequency)) # Samples made in the previous iteration
-
-        if current_encoder_samples <= past_encoder_samples: # Encoder reading according to freq
-            # If the encoder is unable to read at sample k, return past values
-            print("No compass reading")
-            return None, None"""        
-        
-        #omega = x[5, 0] # Angular velocity from the previous simulated state
-        yaw_true = float(x[2, 0])
-        yaw_meas = wrap_angle(yaw_true + normal(loc=0, scale=self.v_yaw_std))
-        
-        return np.array([[yaw_meas]]), self.R_yaw
-    
     def PlotRobot(self):
         """ Updates the plot of the robot at the current pose """
 
@@ -302,80 +292,56 @@ class DifferentialDriveSimulatedRobot(SimulatedRobot):
 #     print(test_robot.fs(xsk_1, usk))
 
 
-def trajectory_8(R_circle = 7.0, v = 0.5, N_iterations = 10):
-    # --- 8 trajectory ---
-    
-    # -- Input Parameters --
-    xs0 = np.zeros((6, 1))
-
-    # -- Circular movement --
-    w = v / R_circle
-    period_1 = 2*np.pi/w # 1/f
-
-    # -- Trajectory --
-    # Create the robot
-    robot_8 = DifferentialDriveSimulatedRobot(xs0)
-
-    usk_1 = np.array([[v], [w]]) # Constant input velocities
-    n_iterations = int(np.ceil(period_1 / robot_8.dt)) # Minimum of iterations needed to simulate the circular movement
-
-    xsk_1 = robot_8.xsk_1 # Initial state
-
-    # -- Simumlate the movement -- 
-    for _ in range(N_iterations):
-        for _ in range(n_iterations):
-            xsk = robot_8.fs(xsk_1, usk_1)  # Simulate one step
-            xsk_1 = xsk  # current state becomes previous state for next iteration
-            # print(f"State: {robot_8.k}")
-            # print(f"Encoder readings: {robot_8.ReadEncoders()[0]}")
-            # print(f"Angle: {robot_8.xsk[2, 0]}, Compass readings: {robot_8.ReadCompass()[0]}")
-            # print("--------")
-    
-        usk_8 = np.array([[v], [-w]]) # Constant input velocities
-
-        for _ in range(n_iterations):
-            xsk = robot_8.fs(xsk_1, usk_8)  # Simulate one step
-            xsk_1 = xsk  # current state becomes previous state for next iteration
-
-            # print(f"State: {robot_8.k}")
-            # print(f"Encoder readings: {robot_8.ReadEncoders()[0]}")
-            # print(f"Angle: {robot_8.xsk[2, 0]}, Compass readings: {robot_8.ReadCompass()[0]}")
-            # print("--------")
-    input("Press Enter to continue...")
-
-def trajectory_circle(R_circle = 7.0, v = 0.5, N_iterations = 10):
-    # --- Circle trajectory ---
-    
-    # -- Input Parameters --
-    xs0 = np.zeros((6, 1))
-
-    # -- Circular movement --
-    w = v / R_circle
-    period_1 = 2*np.pi/w # 1/f
-
-    # -- Trajectory --
-    # Create the robot
-    robot_circular = DifferentialDriveSimulatedRobot(xs0)
-
-    usk_1 = np.array([[v], [w]]) # Constant input velocities
-    n_iterations = int(np.ceil(period_1 / robot_circular.dt)) # Minimum of iterations needed to simulate the circular movement
-
-    xsk_1 = robot_circular.xsk_1 # Initial state
-
-    # -- Simumlate the movement -- 
-    for _ in range(N_iterations):
-        for _ in range(n_iterations):
-            xsk = robot_circular.fs(xsk_1, usk_1)  # Simulate one step
-            xsk_1 = xsk  # current state becomes previous state for next iteration
-            # print(f"State: {robot_circular.k}")
-            # print(f"Encoder readings: {robot_circular.ReadEncoders()[0]}")
-            # print(f"Angle: {robot_circular.xsk[2, 0]}, Compass readings: {robot_circular.ReadCompass()[0]}")
-            # print("--------")
-    input("Press Enter to continue...")
-
 if __name__ == "__main__":
-    # trajectory_circle()
-    trajectory_8(N_iterations=1)
-    trajectory_8(N_iterations=10)
-    trajectory_circle(N_iterations=1)
-    trajectory_circle(N_iterations=10)
+    # --- Circular trajectory ---
+    
+    # -- Input Parameters --
+    R_circle = 7.0 # Radius
+    v = 0.5       # Linear velocity
+    xs0 = np.zeros((6, 1))
+
+    # -- Circular movement --
+    w = v / R_circle
+    period = 2*np.pi/w # 1/f
+
+    # -- Trajectory --
+    # Create the robot
+    circular_robot = DifferentialDriveSimulatedRobot(xs0)
+    usk = np.array([[v], [w]]) # Constant input velocities
+    n_iterations = int(np.ceil(period / circular_robot.dt)) # Minimum of iterations needed to simulate the circular movement
+
+    xsk_1 = circular_robot.xsk_1
+
+    for step in range(n_iterations):
+        xsk = circular_robot.fs(xsk_1, usk)  # Simulate one step
+        xsk_1 = xsk  # current state becomes previous state for next iteration
+        print(f"State: {circular_robot.k}")
+        print(f"Encoder readings: {circular_robot.ReadEncoders()[0]}")
+        print(f"Angle: {circular_robot.xsk[2, 0]}, Compass readings: {circular_robot.ReadCompass()[0]}")
+        print("--------")
+
+    # --- 8 trajectory trajectory ---
+    
+    # -- Input Parameters --
+    R_8 = 7.0 # Radius
+    v = 0.5       # Linear velocity
+    xs0 = np.zeros((6, 1))
+
+    # -- Circular movement --
+    w_8 = v / R_8
+    period = 2*np.pi/w_8 # 1/f
+
+    # -- Trajectory --
+    # Create the robot
+    usk = np.array([[v], [-w_8]]) # Constant input velocities
+    n_iterations_8 = int(np.ceil(period / circular_robot.dt)) # Minimum of iterations needed to simulate the circular movement
+
+    for step in range(n_iterations_8):
+        xsk = circular_robot.fs(xsk_1, usk)  # Simulate one step
+        xsk_1 = xsk  # current state becomes previous state for next iteration
+
+        print(f"State: {circular_robot.k}")
+        print(f"Encoder readings: {circular_robot.ReadEncoders()[0]}")
+        print(f"Angle: {circular_robot.xsk[2, 0]}, Compass readings: {circular_robot.ReadCompass()[0]}")
+        print("--------")
+    input("Press Enter to continue...")

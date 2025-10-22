@@ -17,10 +17,10 @@ class KF(GaussianFilter):
         :param P0: initial covariance matrix
         :param args: arguments to be passed to the parent class
         """
-        self.Ak: np.ndarray = Ak
-        self.Bk: np.ndarray = Bk
-        self.Hk: np.ndarray = Hk
-        self.Vk: np.ndarray = Vk
+        self.Ak = Ak
+        self.Bk = Bk
+        self.Hk = Hk
+        self.Vk = Vk
         self.xk_1 = x0
         self.Pk_1 = P0
         super().__init__(x0, P0, *args)
@@ -46,7 +46,7 @@ class KF(GaussianFilter):
 
         # TODO: To be implemented by the student
         self.xk_bar = np.matmul(self.Ak, self.xk_1) + np.matmul(self.Bk, self.uk)
-        self.Pk_bar = np.matmul(self.Ak, np.matmul(self.Pk_1, self.Ak.T)) + self.Qk
+        self.Pk_bar = np.matmul(self.Ak, np.matmul(self.Pk_1, self.Ak.T)) + Qk
 
         return self.xk_bar, self.Pk_bar  # returns the predicted state vector
 
@@ -69,7 +69,8 @@ class KF(GaussianFilter):
         # KF equations begin here
 
         # TODO: To be implemented by the student
-        K_gain = np.matmul(self.Pk_bar, np.matmul(self.Hk.T, np.linalg.inv(np.matmul(self.Hk, np.matmul(self.Pk_bar, self.Hk.T))+self.Rk)))
-        self.xk = self.xk_bar + np.matmul(K_gain, (self.zk - np.matmul(self.Hk, self.xk_bar)))
-        self.Pk = np.matmul((np.eye(self.Hk.shape[0]) - np.matmul(K_gain, self.Hk)), self.Pk_bar)
+        K_gain  = np.matmul(self.Pk_bar, np.matmul(self.Hk.T, np.linalg.inv(np.matmul(self.Hk, np.matmul(self.Pk_bar, self.Hk.T)) + self.Rk)))
+        self.xk    = self.xk_bar + np.matmul(K_gain, (self.zk - np.matmul(self.Hk, self.xk_bar)))
+        self.Pk    = np.matmul((np.eye(self.Hk.shape[0]) - np.matmul(K_gain, self.Hk)), self.Pk_bar)
+
         return self.xk, self.Pk
