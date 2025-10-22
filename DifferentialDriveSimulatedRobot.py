@@ -78,7 +78,7 @@ class DifferentialDriveSimulatedRobot(SimulatedRobot):
         self.xy_feature_reading_frequency = 50  # frequency of XY feature readings
         self.xy_max_range = 50  # maximum XY range, used to simulate the field of view
 
-        self.yaw_reading_frequency = 50  # frequency of Yaw readings
+        self.yaw_reading_frequency = 10  # frequency of Yaw readings
         self.v_yaw_std = np.deg2rad(5)  # std deviation of simulated heading noise
 
         # -- Undeclared parameters --
@@ -211,10 +211,15 @@ class DifferentialDriveSimulatedRobot(SimulatedRobot):
         # var_v = p**2/(4*self.dt**2)*(self.Re[0, 0] + self.Re[1,1])
         # var_w = p**2/(self.dt**2*self.wheelBase**2)*(self.Re[0, 0] + self.Re[1,1])
 
-        var_v = self.Re[0, 0]*(pi*self.wheelRadius/(self.pulse_x_wheelTurns*self.dt))**2 + \
-                self.Re[1, 1]*(pi*self.wheelRadius/(self.pulse_x_wheelTurns*self.dt))**2
-        var_w = self.Re[0, 0]*(2*pi*self.wheelRadius/(self.dt*self.pulse_x_wheelTurns*self.wheelBase))**2 + \
-                self.Re[1, 1]*(-2*pi*self.wheelRadius/(self.dt*self.pulse_x_wheelTurns*self.wheelBase))**2
+        # var_v = self.Re[0, 0]*(pi*self.wheelRadius/(self.pulse_x_wheelTurns*self.dt))**2 + \
+        #         self.Re[1, 1]*(pi*self.wheelRadius/(self.pulse_x_wheelTurns*self.dt))**2
+        # var_w = self.Re[0, 0]*(2*pi*self.wheelRadius/(self.dt*self.pulse_x_wheelTurns*self.wheelBase))**2 + \
+        #         self.Re[1, 1]*(-2*pi*self.wheelRadius/(self.dt*self.pulse_x_wheelTurns*self.wheelBase))**2
+
+        var_v = self.Re[0,0]*(np.pi*self.wheelRadius*self.encoder_reading_frequency/self.pulse_x_wheelTurns)**2 \
+                + self.Re[1,1]*(np.pi*self.wheelRadius*self.encoder_reading_frequency/self.pulse_x_wheelTurns)**2
+        var_w = self.Re[0,0]*(2*np.pi*self.wheelRadius*self.encoder_reading_frequency/(self.pulse_x_wheelTurns*self.wheelBase))**2 \
+                + self.Re[1,1]*(-2*np.pi*self.wheelRadius*self.encoder_reading_frequency/(self.pulse_x_wheelTurns*self.wheelBase))**2
 
         # Build covariance matrix
         Qk[0, 0] = var_v
@@ -222,6 +227,32 @@ class DifferentialDriveSimulatedRobot(SimulatedRobot):
 
         return self.zsk, Qk
 
+    # MIO
+    # def ReadCompass(self, x = None):
+    #     """ Simulates the compass reading of the robot.
+
+    #     :return: yaw and the covariance of its noise *R_yaw*
+    #     """
+
+    #     # TODO: to be completed by the student  
+    #     # Synchronization of the encoder reading
+    #     # current_encoder_samples = int(self.dt*self.k // (1/self.yaw_reading_frequency))                      # Samples made so far
+    #     # past_encoder_samples = int(((self.k - 1) * self.dt if self.k > 0 else 0) // (1/self.yaw_reading_frequency)) # Samples made in the previous iteration
+
+    #     # if current_encoder_samples <= past_encoder_samples: # Encoder reading according to freq
+    #     # if self.yaw_reading_frequency % self.k != 0: # Encoder reading according to freq
+    #     #     # If the encoder is unable to read at sample k, return None, Update will be skipped
+    #     #     return None, None
+    #     if x is None: x = self.xsk
+
+    #     # omega = self.xsk[5, 0] # Angular velocity from the previous simulated state, last element
+    #     yaw = x[2,0] # Yaw update with noise
+
+    #     yaw_noise = normal(loc=0, scale=self.v_yaw_std)
+
+    #     return yaw, self.R_yaw, yaw_noise
+    
+    #MAX
     def ReadCompass(self, x = None):
         """ Simulates the compass reading of the robot.
 
@@ -230,22 +261,23 @@ class DifferentialDriveSimulatedRobot(SimulatedRobot):
 
         # TODO: to be completed by the student  
         # Synchronization of the encoder reading
-        # current_encoder_samples = int(self.dt*self.k // (1/self.yaw_reading_frequency))                      # Samples made so far
-        # past_encoder_samples = int(((self.k - 1) * self.dt if self.k > 0 else 0) // (1/self.yaw_reading_frequency)) # Samples made in the previous iteration
+        if x is None:
+            x = self.xsk
 
-        # if current_encoder_samples <= past_encoder_samples: # Encoder reading according to freq
-        # if self.yaw_reading_frequency % self.k != 0: # Encoder reading according to freq
-        #     # If the encoder is unable to read at sample k, return None, Update will be skipped
-        #     return None, None
-        if x is None: x = self.xsk
+        """current_encoder_samples = int(self.dt*self.k // (1/self.yaw_reading_frequency))                      # Samples made so far
+        past_encoder_samples = int(((self.k - 1) * self.dt if self.k > 0 else 0) // (1/self.yaw_reading_frequency)) # Samples made in the previous iteration
 
-        # omega = self.xsk[5, 0] # Angular velocity from the previous simulated state, last element
-        yaw = x[2,0] # Yaw update with noise
-
-        yaw_noise = normal(loc=0, scale=self.v_yaw_std)
-
-        return yaw, self.R_yaw, yaw_noise
-
+        if current_encoder_samples <= past_encoder_samples: # Encoder reading according to freq
+            # If the encoder is unable to read at sample k, return past values
+            print("No compass reading")
+            return None, None"""        
+        
+        #omega = x[5, 0] # Angular velocity from the previous simulated state
+        yaw_true = float(x[2, 0])
+        yaw_meas = wrap_angle(yaw_true + normal(loc=0, scale=self.v_yaw_std))
+        
+        return np.array([[yaw_meas]]), self.R_yaw
+    
     def PlotRobot(self):
         """ Updates the plot of the robot at the current pose """
 

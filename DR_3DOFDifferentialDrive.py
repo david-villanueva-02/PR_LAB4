@@ -51,7 +51,7 @@ class DR_3DOFDifferentialDrive(Localization):
 
         # - Linear velocities -
         # VL = delta_sL / (1/self.robot.encoder_reading_frequency)
-#         # VR = delta_sR / (1/self.robot.encoder_reading_frequency)
+        # VR = delta_sR / (1/self.robot.encoder_reading_frequency)
         VL = delta_sL / self.dt
         VR = delta_sR / self.dt
 

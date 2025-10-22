@@ -2,6 +2,7 @@ from GaussianFilter import *
 import numpy as np
 from Pose import Pose3D
 from numpy.random import normal
+from AuxiliarFunctions import wrap_angle
 
 class EKF(GaussianFilter):
     """
@@ -114,8 +115,12 @@ class EKF(GaussianFilter):
             Hk @ self.Pk_bar @ Hk.T + Vk @ Rk @ Vk.T
         )
 
-        self.xk = self.xk_1 + K_gain @ (zk - self.h(self.xk_bar)[0])
+        # MIO
+        # self.xk = self.xk_1 + K_gain @ (wrap_angle(zk - self.h(self.xk_bar)[0]))
 
-        self.Pk = (np.eye(3) - K_gain @ Hk) @ self.Pk_bar @ (np.eye(3) - K_gain @ Hk).T
+        # MAX
+        self.xk = self.xk_1 + K_gain @ (wrap_angle(zk - self.h(self.xk_bar)))
+
+        self.Pk = (np.eye(3) - K_gain @ Hk) @ self.Pk_bar# @ (np.eye(3) - K_gain @ Hk).T
 
         return self.xk, self.Pk

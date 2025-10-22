@@ -81,34 +81,56 @@ class EKF_3DOFDifferentialDriveInputDisplacement(GFLocalization, DR_3DOFDifferen
         uk, Qk = self.robot.ReadEncoders()
         return uk, Qk
 
-    def h(self, x: Pose3D) -> Pose3D:  #:hm(self, xk):
-        # observation model 
-        # TODO: To be completed by the student
-        yaw = self.robot.ReadCompass(x)[0]
-        yaw_noise = self.robot.ReadCompass(x)[2]
-        h = np.array(
-            [[wrap_angle(yaw)]]
-        )
+    # MIO
+    # def h(self, x: Pose3D) -> Pose3D:  #:hm(self, xk):
+    #     # observation model 
+    #     # TODO: To be completed by the student
+    #     yaw = self.robot.ReadCompass(x)[0]
+    #     yaw_noise = self.robot.ReadCompass(x)[2]
+    #     yaw = np.array(
+    #         [[wrap_angle(yaw)]]
+    #     )
 
-        return h, yaw_noise  # return the expected observations
+    #     return yaw, yaw_noise  # return the expected observations
+
+    # def GetMeasurements(self):  # override the observation model
+    #     """
+    #     :return: zk, Rk, Hk, Vk
+    #     """
+    #     # TODO: To be completed by the student
+    #     # zk = self.h(self.xk_bar)[0] + self.h(self.xk_bar)[1]    # z = yaw + v
+    #     zk = wrap_angle(self.h(self.robot.xsk)[0] + self.h(self.robot.xsk)[1])    # z = yaw + v
+        
+    #     Hk = np.array([[0, 0, 1]])         # Jacobian of h respect to x
+    #     Vk = np.array([[1]])               # Jacobian of h respecto to v
+    #     Rk = self.robot.ReadCompass()[1] # Only noise in yaw readings
+
+    #     # Frequency synchronization
+    #     if self.k % self.robot.yaw_reading_frequency == 0:
+    #         return zk, Rk, Hk, Vk
+    #     else: 
+    #         return None, None, None, None
+
+    def h(self, xk):  #:hm(self, xk):
+        # TODO: To be completed by the student
+        return np.array([[wrap_angle(float(xk[2, 0]))]])
 
     def GetMeasurements(self):  # override the observation model
         """
+
         :return: zk, Rk, Hk, Vk
         """
         # TODO: To be completed by the student
-        zk = self.h(self.xk_bar)[0] + self.h(self.xk_bar)[1]    # z = yaw + v
+        zk_meas, Rk = self.robot.ReadCompass()  # returns [[yaw_meas]], R
+        zk = np.array([[wrap_angle(float(zk_meas[0, 0]))]])
+        Hk = np.array([[0,0,1]])
+        Vk = np.array([[1]])
         
-        Hk = np.array([[0, 0, 1]])         # Jacobian of h respect to x
-        Vk = np.array([[1]])               # Jacobian of h respecto to v
-        Rk = self.robot.ReadCompass(self.xk_bar)[1] # Only noise in yaw readings
-
-        # Frequency synchronization
         if self.k % self.robot.yaw_reading_frequency == 0:
             return zk, Rk, Hk, Vk
-        else: 
-            return None, None, None, None
+        return None, None, None, None
 
+    
 if __name__ == '__main__':
 
     # M = [CartesianFeature(np.array([[-40, 5]]).T),
