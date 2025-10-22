@@ -1,4 +1,5 @@
 from GaussianFilter import *
+import numpy as np
 
 class KF(GaussianFilter):
     """
@@ -16,10 +17,10 @@ class KF(GaussianFilter):
         :param P0: initial covariance matrix
         :param args: arguments to be passed to the parent class
         """
-        self.Ak = Ak
-        self.Bk = Bk
-        self.Hk = Hk
-        self.Vk = Vk
+        self.Ak: np.ndarray = Ak
+        self.Bk: np.ndarray = Bk
+        self.Hk: np.ndarray = Hk
+        self.Vk: np.ndarray = Vk
         self.xk_1 = x0
         self.Pk_1 = P0
         super().__init__(x0, P0, *args)
@@ -38,12 +39,14 @@ class KF(GaussianFilter):
         self.xk_1 = xk_1 if xk_1 is not None else self.xk_1
         self.Pk_1 = Pk_1 if Pk_1 is not None else self.Pk_1
 
-        self.uk = uk;
+        self.uk = uk
         self.Qk = Qk  # store the input and noise covariance for logging
 
         # KF equations begin here
 
         # TODO: To be implemented by the student
+        self.xk_bar = np.matmul(self.Ak, self.xk_1) + np.matmul(self.Bk, self.uk)
+        self.Pk_bar = np.matmul(self.Ak, np.matmul(self.Pk_1, self.Ak.T)) + self.Qk
 
         return self.xk_bar, self.Pk_bar  # returns the predicted state vector
 
@@ -60,11 +63,13 @@ class KF(GaussianFilter):
         # logging for plotting
         self.xk_bar = xk_bar if xk_bar is not None else self.xk_bar
         self.Pk_bar = Pk_bar if Pk_bar is not None else self.Pk_bar
-        self.zk = zk;
+        self.zk = zk
         self.Rk = Rk  # store the observation and noise covariance for logging
 
         # KF equations begin here
 
         # TODO: To be implemented by the student
-
+        K_gain = np.matmul(self.Pk_bar, np.matmul(self.Hk.T, np.linalg.inv(np.matmul(self.Hk, np.matmul(self.Pk_bar, self.Hk.T))+self.Rk)))
+        self.xk = self.xk_bar + np.matmul(K_gain, (self.zk - np.matmul(self.Hk, self.xk_bar)))
+        self.Pk = np.matmul((np.eye(self.Hk.shape[0]) - np.matmul(K_gain, self.Hk)), self.Pk_bar)
         return self.xk, self.Pk

@@ -191,10 +191,12 @@ class Pose3D(Pose):
         :returns: C-Frame pose expressed in A-Frame coordinates
         """
         # TODO: To be completed by the student
+        RotMatrix = np.array([[cos(AxB[2][0]), -sin(AxB[2][0])], [sin(AxB[2][0]), cos(AxB[2][0])]])
+        AxC = AxB[:2] + np.matmul(RotMatrix, BxC[:2])
+        AxC = np.vstack((AxC, AxB[2][0] + BxC[2][0]))
+        return Pose3D(AxC)
 
-        return AxC
-
-    def J_1oplus(AxB, BxC):
+    def J_1oplus(AxB, BxC: np.ndarray):
         """
         Jacobian of the pose compounding operation (eq. :eq:`eq-oplus3dof`) with respect to the first pose:
 
@@ -213,7 +215,11 @@ class Pose3D(Pose):
         :returns: Evaluation of the :math:`J_{1\\oplus}` Jacobian of the pose compounding operation with respect to the first pose (eq. :eq:`eq-J1oplus3dof`)
         """
         # TODO: To be completed by the student
-
+        J1 = np.array([
+            [1, 0, -BxC[0,0] * sin(AxB[2,0]) - BxC[1,0] * cos(AxB[2,0])],
+            [0, 1, BxC[0,0] * cos(AxB[2,0]) - BxC[1,0] * sin(AxB[2,0])],
+            [0, 0, 1]
+        ])
         return J1
 
     def J_2oplus(AxB):
@@ -234,7 +240,11 @@ class Pose3D(Pose):
         :returns: Evaluation of the :math:`J_{2\\oplus}` Jacobian of the pose compounding operation with respect to the second pose (eq. :eq:`eq-J2oplus3dof`)
         """
         # TODO: To be completed by the student
-
+        J2 = np.array([
+            [cos(AxB[2, 0]), -sin(AxB[2, 0]), 0],
+            [sin(AxB[2, 0]),  cos(AxB[2, 0]), 0],
+            [0, 0, 1]
+        ])
         return J2
 
     def ominus(AxB):
@@ -253,9 +263,11 @@ class Pose3D(Pose):
         :returns: A-Frame pose expressed in B-Frame coordinates (eq. :eq:`eq-ominus3dof`)
         """
         # TODO: To be completed by the student
-
-        return BxA
-
+        RotMatrix = np.array([[-cos(AxB[2][0]), -sin(AxB[2][0])], [sin(AxB[2][0]), -cos(AxB[2][0])]])
+        BxA = np.matmul(RotMatrix.T, AxB[:2])
+        BxA = np.vstack((BxA, -AxB[2][0]))
+        return Pose3D(BxA)
+    
     def J_ominus(AxB):
         """
         Jacobian of the inverse pose compounding operation (:eq:`eq-oplus3dof`) with respect the pose *AxB* (the self object):
@@ -274,5 +286,9 @@ class Pose3D(Pose):
         :returns: Evaluation of the :math:`J_{\\ominus}` Jacobian of the inverse pose compounding operation with respect to the pose (eq. :eq:`eq-Jominus3dof`)
         """
         # TODO: To be completed by the student
-
+        J = np.array([
+            [-cos(AxB[2, 0]), -sin(AxB[2, 0]), AxB[0, 0]*sin(AxB[2, 0]) - AxB[1, 0]*cos(AxB[2, 0])],
+            [sin(AxB[2, 0]), -cos(AxB[2, 0]), AxB[0, 0]*cos(AxB[2, 0]) + AxB[1, 0]*sin(AxB[2, 0])],
+            [0, 0, -1]
+        ])
         return J

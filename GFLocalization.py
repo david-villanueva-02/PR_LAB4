@@ -3,11 +3,14 @@ from GaussianFilter import GaussianFilter
 import matplotlib.pyplot as plt
 from GetEllipse import GetEllipse
 import numpy as np
+from Pose import Pose3D
+from DifferentialDriveSimulatedRobot import DifferentialDriveSimulatedRobot
+
 class GFLocalization(Localization,GaussianFilter):
     """
     Map-less localization using a Gaussian filter.
     """
-    def __init__(self, index, kSteps, robot, x0, P0,  *args):
+    def __init__(self, index, kSteps, robot: DifferentialDriveSimulatedRobot, x0, P0,  *args):
         """
         Constructor.
 
@@ -18,7 +21,7 @@ class GFLocalization(Localization,GaussianFilter):
         :param robot: Simulated Robot object
         :param args: arguments to be passed to the parent constructor
         """
-        self.robot = robot  # robot object
+        self.robot: DifferentialDriveSimulatedRobot = robot  # robot object
         self.index = index  # list of index structures
         self.kSteps = kSteps
         self.k = 0  # initialize log time step
@@ -71,7 +74,7 @@ class GFLocalization(Localization,GaussianFilter):
         """
         pass
 
-    def Localize(self, xk_1, Pk_1):
+    def Localize(self, xk_1: Pose3D, Pk_1):
         """
         Localization iteration. Reads the input of the motion model, performs the prediction step, reads the measurements, performs the update step and logs the results.
         The method also plots the uncertainty ellipse of the robot pose.
@@ -80,10 +83,31 @@ class GFLocalization(Localization,GaussianFilter):
         :param Pk_1: previous covariance matrix
         :return xk, Pk: updated state vector and covariance matrix
         """
+        # Store previous state and input for Logging purposes
+        self.etak_1 = Pose3D(xk_1)  # store previous state
 
-        # TODO: To be implemented by the student
+        # TODO: to be completed by the student
+        # GET INPUT
+        self.uk, Qk = self.GetInput()
+    
+        # PREDICTION
+        xk_bar, Pk_bar = self.Prediction(self.uk, Qk, Pose3D(xk_1), Pk_1)
 
-        return xk, Pk
+        # Measurement
+        zk, Rk, Hk, Vk = self.GetMeasurements()
+        
+        if zk is None:
+            self.xk, self.Pk = Pose3D(xk_bar), Pk_bar
+        else:
+            # UPDATE
+            self.xk, self.Pk = self.Update(zk, Rk, Pose3D(xk_bar), Pk_bar, Hk, Vk)
+            # print("Prediction: ", xk_bar, "Update: ", self.xk)
+            # self.xk, self.Pk = Pose3D(xk_bar), Pk_bar
+
+        self.Log(self.robot.xsk, self.xk, self.Pk, xk_bar, zk)
+        self.PlotUncertainty(self.xk, self.Pk)
+        
+        return Pose3D(self.xk), self.Pk
 
     def LocalizationLoop(self, x0, P0, usk):
         """

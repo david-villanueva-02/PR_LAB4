@@ -1,6 +1,6 @@
 from Localization import *
 import numpy as np
-from DifferentialDriveSimulatedRobot import *
+from Pose import Pose3D
 
 class DR_3DOFDifferentialDrive(Localization):
     """
@@ -21,7 +21,11 @@ class DR_3DOFDifferentialDrive(Localization):
         self.wheelBase = 0.5  # wheel base
         self.robot.pulse_x_wheelTurns = 4096  # number of pulses per wheel turn
 
-    def Localize(self, xk_1, uk):  # motion model
+        # -- Added attributes --
+        self.theta_1 = 0.0 # Last read angle from the compass
+
+    def Localize(self, xk_1: Pose3D, uk):  # motion model
+        # Estimate the new pose after moving (localization), considering the previous step and current velocity in each time step
         """
         Motion model for the 3DOF (:math:`x_k=[x_{k}~y_{k}~\psi_{k}]^T`) Differential Drive Mobile robot using as input the readings of the wheel encoders (:math:`u_k=[n_L~n_R]^T`).
 
@@ -30,40 +34,70 @@ class DR_3DOFDifferentialDrive(Localization):
         :return xk: current robot pose estimate (:math:`x_k=[x_{k}~y_{k}~\psi_{k}]^T`)
         """
 
+        # Store previous state and input for Logging purposes
+        self.etak_1 = xk_1  # store previous state
+        self.uk = uk  # store input
+
         # TODO: to be completed by the student
 
-        pass
+        # -- Velocities computation --
+        # - Number of turns -
+        turns_L = self.uk[0,0] / self.robot.pulse_x_wheelTurns
+        turns_R = self.uk[1,0] / self.robot.pulse_x_wheelTurns
+
+        # - Angular displacement -
+        delta_sL = turns_L * 2 * np.pi * self.wheelRadius
+        delta_sR = turns_R * 2 * np.pi * self.wheelRadius
+
+        # - Linear velocities -
+        # VL = delta_sL / (1/self.robot.encoder_reading_frequency)
+#         # VR = delta_sR / (1/self.robot.encoder_reading_frequency)
+        VL = delta_sL / self.dt
+        VR = delta_sR / self.dt
+
+        # -- Calculate velocities --
+        V = (VL + VR) / 2
+        omega = (VR - VL) / self.wheelBase
+
+        # - Create the input vector -
+        uk_real = np.array([[V], [0], [omega]])
+
+        # - Dead Reckoning -
+        x_k = self.etak_1.oplus(uk_real*self.dt)
+        
+        return x_k
 
     def GetInput(self):
+        # Returns the velocity vector to be used by the model
         """
         Get the input for the motion model. In this case, the input is the readings from both wheel encoders.
-
+        
         :return: uk:  input vector (:math:`u_k=[n_L~n_R]^T`)
         """
 
         # TODO: to be completed by the student
+        uk = self.robot.ReadEncoders()[0]
+        return uk
 
-        pass
+# if __name__ == "__main__":
 
-if __name__ == "__main__":
+#     # feature map. Position of 2 point features in the world frame.
+#     M = [CartesianFeature(np.array([[-40, 5]]).T),
+#            CartesianFeature(np.array([[-5, 40]]).T),
+#            CartesianFeature(np.array([[-5, 25]]).T),
+#            CartesianFeature(np.array([[-3, 50]]).T),
+#            CartesianFeature(np.array([[-20, 3]]).T),
+#            CartesianFeature(np.array([[40,-40]]).T)]  # feature map. Position of 2 point features in the world frame.
 
-    # feature map. Position of 2 point features in the world frame.
-    M = [CartesianFeature(np.array([[-40, 5]]).T),
-           CartesianFeature(np.array([[-5, 40]]).T),
-           CartesianFeature(np.array([[-5, 25]]).T),
-           CartesianFeature(np.array([[-3, 50]]).T),
-           CartesianFeature(np.array([[-20, 3]]).T),
-           CartesianFeature(np.array([[40,-40]]).T)]  # feature map. Position of 2 point features in the world frame.
+#     xs0=np.zeros((6,1))   # initial simulated robot pose
+#     robot = DifferentialDriveSimulatedRobot(xs0, M) # instantiate the simulated robot object
 
-    xs0=np.zeros((6,1))   # initial simulated robot pose
-    robot = DifferentialDriveSimulatedRobot(xs0, M) # instantiate the simulated robot object
+#     kSteps = 5000 # number of simulation steps
+#     xsk_1 = xs0 = np.zeros((6, 1))  # initial simulated robot pose
+#     index = [IndexStruct("x", 0, None), IndexStruct("y", 1, None), IndexStruct("yaw", 2, 1)] # index of the state vector used for plotting
 
-    kSteps = 5000 # number of simulation steps
-    xsk_1 = xs0 = np.zeros((6, 1))  # initial simulated robot pose
-    index = [IndexStruct("x", 0, None), IndexStruct("y", 1, None), IndexStruct("yaw", 2, 1)] # index of the state vector used for plotting
+#     x0=Pose3D(np.zeros((3,1)))
+#     dr_robot=DR_3DOFDifferentialDrive(index,kSteps,robot,x0)
+#     dr_robot.LocalizationLoop(x0, np.array([[0.5, 0.03]]).T)
 
-    x0=Pose3D(np.zeros((3,1)))
-    dr_robot=DR_3DOFDifferentialDrive(index,kSteps,robot,x0)
-    dr_robot.LocalizationLoop(x0, np.array([[0.5, 0.03]]).T)
-
-    exit(0)
+#     exit(0)

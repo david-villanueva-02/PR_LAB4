@@ -2,6 +2,8 @@ from GFLocalization import *
 from EKF import *
 from DR_3DOFDifferentialDrive import *
 from DifferentialDriveSimulatedRobot import *
+from Pose import Pose3D
+from AuxiliarFunctions import wrap_angle
 
 class EKF_3DOFDifferentialDriveInputDisplacement(GFLocalization, DR_3DOFDifferentialDrive, EKF):
     """
@@ -10,7 +12,7 @@ class EKF_3DOFDifferentialDriveInputDisplacement(GFLocalization, DR_3DOFDifferen
     It inherits from :class:`GFLocalization.GFLocalization` to implement a localization filter, from the :class:`DR_3DOFDifferentialDrive.DR_3DOFDifferentialDrive` class and, finally, it inherits from
     :class:`EKF.EKF` to use the EKF Gaussian filter implementation for the localization.
     """
-    def __init__(self, kSteps, robot, *args):
+    def __init__(self, kSteps, robot: DifferentialDriveSimulatedRobot, *args):
         """
         Constructor. Creates the list of  :class:`IndexStruct.IndexStruct` instances which is required for the automated plotting of the results.
         Then it defines the inital stawe vecto mean and covariance matrix and initializes the ancestor classes.
@@ -32,63 +34,104 @@ class EKF_3DOFDifferentialDriveInputDisplacement(GFLocalization, DR_3DOFDifferen
         self.Dt = self.t - self.t_1
         super().__init__(index, kSteps, robot, x0, P0, *args)
 
-    def f(self, xk_1, uk):
+    def f(self, xk_1: Pose3D, uk: np.ndarray):
         # TODO: To be completed by the student
 
-        return xk_bar
+        # -- Velocities computation --
+        # - Number of turns -
+        turns_L = uk[0, 0] / self.robot.pulse_x_wheelTurns
+        turns_R = uk[1, 0] / self.robot.pulse_x_wheelTurns
 
-    def Jfx(self, xk_1):
+        # - Angular displacement -
+        delta_sL = turns_L * 2 * np.pi * self.wheelRadius
+        delta_sR = turns_R * 2 * np.pi * self.wheelRadius
+
+        # - Linear velocities -
+        # VL = delta_sL / 1/self.robot.encoder_reading_frequency # ERROR
+        # VR = delta_sR / 1/self.robot.encoder_reading_frequency
+        VL = delta_sL / self.dt
+        VR = delta_sR / self.dt
+
+        # -- Calculate velocities --
+        V = (VL + VR) / 2
+        omega = (VR - VL) / self.wheelBase
+        self.uk = np.array([[V], [0], [omega]]) 
+        
+        # -- Motion model -- 
+        xs = xk_1.oplus(self.uk*self.dt) # eta update
+
+        return xs
+
+    def Jfx(self, xk_1: Pose3D):
         # TODO: To be completed by the student
-
+        # J = xk_1.J_1oplus(self.uk)
+        J = xk_1.J_1oplus(self.uk*self.dt)
         return J
 
-    def Jfw(self, xk_1):
+    def Jfw(self, xk_1: Pose3D):
         # TODO: To be completed by the student
-
+        J = xk_1.J_2oplus()
         return J
-
-    def h(self, xk):  #:hm(self, xk):
-        # TODO: To be completed by the student
-
-        return h  # return the expected observations
 
     def GetInput(self):
         """
-
         :return: uk,Qk
         """
         # TODO: To be completed by the student
-
+        uk, Qk = self.robot.ReadEncoders()
         return uk, Qk
+
+    def h(self, x: Pose3D) -> Pose3D:  #:hm(self, xk):
+        # observation model 
+        # TODO: To be completed by the student
+        yaw = self.robot.ReadCompass(x)[0]
+        yaw_noise = self.robot.ReadCompass(x)[2]
+        h = np.array(
+            [[wrap_angle(yaw)]]
+        )
+
+        return h, yaw_noise  # return the expected observations
 
     def GetMeasurements(self):  # override the observation model
         """
-
         :return: zk, Rk, Hk, Vk
         """
         # TODO: To be completed by the student
+        zk = self.h(self.xk_bar)[0] + self.h(self.xk_bar)[1]    # z = yaw + v
+        
+        Hk = np.array([[0, 0, 1]])         # Jacobian of h respect to x
+        Vk = np.array([[1]])               # Jacobian of h respecto to v
+        Rk = self.robot.ReadCompass(self.xk_bar)[1] # Only noise in yaw readings
 
-        return zk, Rk, Hk, Vk
-
+        # Frequency synchronization
+        if self.k % self.robot.yaw_reading_frequency == 0:
+            return zk, Rk, Hk, Vk
+        else: 
+            return None, None, None, None
 
 if __name__ == '__main__':
 
-    M = [CartesianFeature(np.array([[-40, 5]]).T),
-           CartesianFeature(np.array([[-5, 40]]).T),
-           CartesianFeature(np.array([[-5, 25]]).T),
-           CartesianFeature(np.array([[-3, 50]]).T),
-           CartesianFeature(np.array([[-20, 3]]).T),
-           CartesianFeature(np.array([[40,-40]]).T)]  # feature map. Position of 2 point features in the world frame.
+    # M = [CartesianFeature(np.array([[-40, 5]]).T),
+    #        CartesianFeature(np.array([[-5, 40]]).T),
+    #        CartesianFeature(np.array([[-5, 25]]).T),
+    #        CartesianFeature(np.array([[-3, 50]]).T),
+    #        CartesianFeature(np.array([[-20, 3]]).T),
+    #        CartesianFeature(np.array([[40,-40]]).T)]  # feature map. Position of 2 point features in the world frame.
+    M  = [(np.array([[-40, 5]]).T),
+           (np.array([[-5, 40]]).T),
+           (np.array([[-5, 25]]).T),
+           (np.array([[-3, 50]]).T),
+           (np.array([[-20, 3]]).T),
+           (np.array([[40,-40]]).T)]
 
     xs0 = np.zeros((6,1))  # initial simulated robot pose
 
     robot = DifferentialDriveSimulatedRobot(xs0, M)  # instantiate the simulated robot object
-    kSteps = 5000
-
-    xs0 = np.zeros((6, 1))  # initial simulated robot pose
+    # kSteps = 5000
+    kSteps = 10000
     index = [IndexStruct("x", 0, None), IndexStruct("y", 1, None), IndexStruct("yaw", 2, 1)]
 
-    x0 = np.zeros((3, 1))
+    x0 = Pose3D(np.zeros((3, 1))) # State vector
     P0 = np.zeros((3, 3))
 
     dd_robot = EKF_3DOFDifferentialDriveInputDisplacement(kSteps,robot)  # initialize robot and KF
